@@ -194,7 +194,7 @@ struct CaptureScreen: View {
 
 /// Pulsanti sovrapposti alla vista di cattura, in base allo stato della sessione.
 private struct CaptureOverlay: View {
-    @ObservedObject var session: ObjectCaptureSession
+    let session: ObjectCaptureSession
     let onCancel: () -> Void
 
     var body: some View {
