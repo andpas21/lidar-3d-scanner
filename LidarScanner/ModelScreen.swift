@@ -6,6 +6,7 @@ import QuickLook
 struct ModelScreen: View {
     let scan: Scan
     let url: URL
+    var roomSummary: RoomSummary? = nil
 
     @State private var loaded: LoadedModel?
     @State private var loadError: String?
@@ -13,6 +14,10 @@ struct ModelScreen: View {
     @State private var measuring = false
     @State private var points: [SIMD3<Float>] = []
     @State private var arPreview = false
+    @State private var showRoomDetails = false
+    @State private var exporting = false
+    @State private var exportedFile: ExportedFile?
+    @State private var exportError: String?
 
     var body: some View {
         ZStack {
@@ -40,9 +45,29 @@ struct ModelScreen: View {
                 Button { showBox.toggle() } label: {
                     Image(systemName: showBox ? "cube.transparent.fill" : "cube.transparent")
                 }
+                if roomSummary != nil {
+                    Button { showRoomDetails = true } label: { Image(systemName: "list.bullet.rectangle") }
+                }
                 Button { arPreview = true } label: { Image(systemName: "arkit") }
-                ShareLink(item: url)
+                Menu {
+                    ShareLink(item: url) { Label("Modello 3D (USDZ)", systemImage: "cube") }
+                    Button { exportSTL() } label: { Label("STL per stampa 3D", systemImage: "printer") }
+                } label: {
+                    if exporting { ProgressView() } else { Image(systemName: "square.and.arrow.up") }
+                }
+                .disabled(exporting)
             }
+        }
+        .sheet(item: $exportedFile) { file in
+            ActivityView(items: [file.url]).ignoresSafeArea()
+        }
+        .sheet(isPresented: $showRoomDetails) {
+            if let roomSummary { RoomDetailsView(summary: roomSummary) }
+        }
+        .alert("Esportazione non riuscita", isPresented: .constant(exportError != nil)) {
+            Button("OK") { exportError = nil }
+        } message: {
+            Text(exportError ?? "")
         }
         .fullScreenCover(isPresented: $arPreview) {
             QuickLookPreview(url: url) { arPreview = false }.ignoresSafeArea()
@@ -52,6 +77,27 @@ struct ModelScreen: View {
                 loaded = try LoadedModel(url: url)
             } catch {
                 loadError = error.localizedDescription
+            }
+        }
+    }
+
+    private func exportSTL() {
+        exporting = true
+        let source = url
+        let safeName = scan.name.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "-")
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeName).stl")
+        Task.detached(priority: .userInitiated) {
+            do {
+                try STLExporter.export(modelURL: source, to: destination)
+                await MainActor.run {
+                    exporting = false
+                    exportedFile = ExportedFile(url: destination)
+                }
+            } catch {
+                await MainActor.run {
+                    exporting = false
+                    exportError = error.localizedDescription
+                }
             }
         }
     }
@@ -284,5 +330,64 @@ struct QuickLookPreview: UIViewControllerRepresentable {
         init(url: URL) { self.url = url }
         func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
         func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { url as NSURL }
+    }
+}
+
+// MARK: - Esportazione e dettagli stanza
+
+struct ExportedFile: Identifiable {
+    let url: URL
+    var id: URL { url }
+}
+
+/// Foglio di condivisione di sistema (Salva in File, AirDrop, app di slicing…).
+struct ActivityView: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+struct RoomDetailsView: View {
+    let summary: RoomSummary
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let area = summary.floorArea {
+                    Section {
+                        LabeledContent("Superficie pavimento", value: String(format: "%.1f m²", area))
+                    }
+                }
+                section("Pareti", summary.walls, showDepth: false)
+                section("Porte", summary.doors, showDepth: false)
+                section("Finestre", summary.windows, showDepth: false)
+                section("Aperture", summary.openings, showDepth: false)
+                section("Arredi", summary.objects, showDepth: true)
+            }
+            .navigationTitle("Misure stanza")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button("Fine") { dismiss() } }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ items: [RoomSummary.Element], showDepth: Bool) -> some View {
+        if !items.isEmpty {
+            Section("\(title) (\(items.count))") {
+                ForEach(items) { item in
+                    LabeledContent(item.name) {
+                        Text(showDepth
+                             ? "\(formatLength(item.width)) × \(formatLength(item.depth)) × h \(formatLength(item.height))"
+                             : "\(formatLength(item.width)) × h \(formatLength(item.height))")
+                            .monospacedDigit()
+                    }
+                }
+            }
+        }
     }
 }

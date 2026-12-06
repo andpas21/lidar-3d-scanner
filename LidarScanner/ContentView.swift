@@ -1,11 +1,13 @@
 import SwiftUI
 import RealityKit
+import RoomPlan
 import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(ScanStore.self) private var store
 
     @State private var activeCapture: Scan?
+    @State private var activeRoomCapture: Scan?
     @State private var path: [Scan] = []
     @State private var showImporter = false
     @State private var showUnsupported = false
@@ -20,7 +22,7 @@ struct ContentView: View {
                     ContentUnavailableView {
                         Label("Nessuna scansione", systemImage: "cube.transparent")
                     } description: {
-                        Text("Tocca + per scansionare un oggetto con il LiDAR, oppure importa un file USDZ.")
+                        Text("Tocca + per scansionare un oggetto o una stanza con il LiDAR, oppure importa un file USDZ.")
                     }
                 } else {
                     scanList
@@ -28,14 +30,20 @@ struct ContentView: View {
             }
             .navigationTitle("Scansioni 3D")
             .navigationDestination(for: Scan.self) { scan in
-                ModelScreen(scan: scan, url: store.modelURL(for: scan))
+                ModelScreen(scan: scan, url: store.modelURL(for: scan),
+                            roomSummary: scan.isRoom ? store.roomSummary(for: scan) : nil)
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showImporter = true } label: { Image(systemName: "square.and.arrow.down") }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { startNewScan() } label: { Image(systemName: "plus") }
+                    Menu {
+                        Button { startObjectScan() } label: { Label("Scansiona oggetto", systemImage: "cube") }
+                        Button { startRoomScan() } label: { Label("Scansiona stanza", systemImage: "house") }
+                    } label: {
+                        Image(systemName: "plus")
+                    }
                 }
             }
         }
@@ -44,6 +52,13 @@ struct ContentView: View {
                 activeCapture = nil
                 store.reload()
                 if finished { path = [scan] }
+            }
+        }
+        .fullScreenCover(item: $activeRoomCapture) { scan in
+            RoomCaptureScreen(scan: scan) { saved in
+                activeRoomCapture = nil
+                store.reload()
+                if saved { path = [scan] }
             }
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.usdz]) { result in
@@ -82,7 +97,7 @@ struct ContentView: View {
                     if ready { path = [scan] } else { activeCapture = scan }
                 } label: {
                     HStack {
-                        Image(systemName: ready ? "cube.fill" : "exclamationmark.triangle")
+                        Image(systemName: ready ? (scan.isRoom ? "house.fill" : "cube.fill") : "exclamationmark.triangle")
                             .font(.title2)
                             .foregroundStyle(ready ? Color.accentColor : .orange)
                             .frame(width: 36)
@@ -104,13 +119,25 @@ struct ContentView: View {
         }
     }
 
-    private func startNewScan() {
+    private func startObjectScan() {
         guard ObjectCaptureSession.isSupported else {
             showUnsupported = true
             return
         }
         do {
-            activeCapture = try store.createScan()
+            activeCapture = try store.createScan(kind: .object)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func startRoomScan() {
+        guard RoomCaptureSession.isSupported else {
+            showUnsupported = true
+            return
+        }
+        do {
+            activeRoomCapture = try store.createScan(kind: .room)
         } catch {
             errorMessage = error.localizedDescription
         }

@@ -3,9 +3,34 @@ import Observation
 
 /// Una scansione salvata in Documents/Scans/<id>/
 struct Scan: Identifiable, Codable, Hashable {
+    enum Kind: String, Codable { case object, room }
+
     let id: UUID
     var name: String
     let date: Date
+    /// nil nelle scansioni create prima dell'introduzione delle stanze (= oggetto)
+    var kind: Kind?
+
+    var isRoom: Bool { kind == .room }
+}
+
+/// Misure di una stanza ricavate da RoomPlan, salvate in room.json.
+struct RoomSummary: Codable {
+    struct Element: Codable, Identifiable {
+        var id = UUID()
+        let name: String
+        /// larghezza, altezza, profondità in metri
+        let width: Float
+        let height: Float
+        let depth: Float
+    }
+
+    var floorArea: Float?
+    var walls: [Element]
+    var doors: [Element]
+    var windows: [Element]
+    var openings: [Element]
+    var objects: [Element]
 }
 
 @Observable
@@ -29,6 +54,16 @@ final class ScanStore {
     func checkpointFolder(for scan: Scan) -> URL { folder(for: scan).appendingPathComponent("Checkpoint", isDirectory: true) }
     func modelURL(for scan: Scan) -> URL { folder(for: scan).appendingPathComponent("model.usdz") }
     private func metaURL(for scan: Scan) -> URL { folder(for: scan).appendingPathComponent("meta.json") }
+    private func roomSummaryURL(for scan: Scan) -> URL { folder(for: scan).appendingPathComponent("room.json") }
+
+    func roomSummary(for scan: Scan) -> RoomSummary? {
+        guard let data = try? Data(contentsOf: roomSummaryURL(for: scan)) else { return nil }
+        return try? JSONDecoder().decode(RoomSummary.self, from: data)
+    }
+
+    func saveRoomSummary(_ summary: RoomSummary, for scan: Scan) throws {
+        try JSONEncoder().encode(summary).write(to: roomSummaryURL(for: scan), options: .atomic)
+    }
 
     func hasModel(_ scan: Scan) -> Bool { fm.fileExists(atPath: modelURL(for: scan).path) }
 
@@ -43,13 +78,17 @@ final class ScanStore {
         .sorted { $0.date > $1.date }
     }
 
-    func createScan() throws -> Scan {
+    func createScan(kind: Scan.Kind) throws -> Scan {
         let formatter = DateFormatter()
         formatter.dateStyle = .short
         formatter.timeStyle = .short
-        let scan = Scan(id: UUID(), name: "Scansione \(formatter.string(from: Date()))", date: Date())
-        try fm.createDirectory(at: imagesFolder(for: scan), withIntermediateDirectories: true)
-        try fm.createDirectory(at: checkpointFolder(for: scan), withIntermediateDirectories: true)
+        let prefix = kind == .room ? "Stanza" : "Oggetto"
+        let scan = Scan(id: UUID(), name: "\(prefix) \(formatter.string(from: Date()))", date: Date(), kind: kind)
+        try fm.createDirectory(at: folder(for: scan), withIntermediateDirectories: true)
+        if kind == .object {
+            try fm.createDirectory(at: imagesFolder(for: scan), withIntermediateDirectories: true)
+            try fm.createDirectory(at: checkpointFolder(for: scan), withIntermediateDirectories: true)
+        }
         try save(scan)
         reload()
         return scan
@@ -59,7 +98,7 @@ final class ScanStore {
     func importModel(from url: URL) throws -> Scan {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        let scan = Scan(id: UUID(), name: url.deletingPathExtension().lastPathComponent, date: Date())
+        let scan = Scan(id: UUID(), name: url.deletingPathExtension().lastPathComponent, date: Date(), kind: .object)
         try fm.createDirectory(at: folder(for: scan), withIntermediateDirectories: true)
         try fm.copyItem(at: url, to: modelURL(for: scan))
         try save(scan)
