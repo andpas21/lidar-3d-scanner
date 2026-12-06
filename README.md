@@ -1,8 +1,29 @@
 # LiDAR 3D Scanner
 
+## 🌐 Webapp (senza Xcode)
+
+**Apri da iPhone: https://andpas21.github.io/lidar-3d-scanner/**
+
+Una versione web che funziona direttamente in Safari, senza installare nulla. In Safari tocca *Condividi → Aggiungi alla schermata Home* per usarla come un'app (funziona anche offline).
+
+I browser non possono accedere al LiDAR, quindi la scansione si fa con un'app gratuita dall'App Store (es. *Scaniverse*, *3d Scanner App*, *Polycam*: modalità LiDAR per gli oggetti, modalità Stanza per gli ambienti). Si esporta il modello in GLB, OBJ, USDZ, STL o PLY e lo si apre nella webapp, che offre:
+
+- visualizzatore 3D (ruota, zoom, sposta con le dita)
+- dimensioni automatiche (larghezza × altezza × profondità) con riquadro d'ingombro
+- misure punto-punto multiple, con Δx/Δy/Δz
+- **calibrazione**: se il modello non è in scala, misuri un tratto noto e inserisci la lunghezza reale
+- scelta delle unità del file (m, cm, mm, pollici) e rotazione per raddrizzare il modello
+- esportazione **STL per la stampa 3D** (mm, Z in alto), GLB e USDZ
+- vista **AR** a grandezza reale (AR Quick Look su iPhone/iPad)
+- libreria dei modelli salvata sul dispositivo
+
+Il codice è nella cartella [`docs/`](docs/) (HTML + JavaScript con [three.js](https://threejs.org), nessuna compilazione).
+
+## 📱 App iOS nativa
+
 App iOS (SwiftUI) per **scansionare oggetti e stanze in 3D** con il LiDAR dell'iPhone, **visualizzarli a schermo** e **misurarli**.
 
-## Funzioni
+### Funzioni
 
 - 📷 **Scansione guidata** con *Object Capture* di Apple: il LiDAR dà la scala reale, quindi le misure sono in centimetri veri.
 - 🧊 **Ricostruzione del modello 3D sul telefono** (file `.usdz`), senza server.

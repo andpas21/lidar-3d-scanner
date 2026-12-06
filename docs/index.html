@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>LiDAR 3D Viewer</title>
+  <meta name="description" content="Visualizza e misura in 3D le scansioni LiDAR dell'iPhone, esporta in STL per la stampa 3D.">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="LiDAR 3D">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/": "./vendor/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- ===== Libreria ===== -->
+  <section id="home" class="screen">
+    <header class="bar">
+      <h1>Scansioni 3D</h1>
+      <label class="btn primary" for="file-input">＋ Apri file</label>
+      <input id="file-input" type="file" hidden
+             accept=".glb,.gltf,.obj,.stl,.ply,.usdz,.usdc,.usda,.usd,model/gltf-binary,model/vnd.usdz+zip,model/stl">
+    </header>
+
+    <main class="content">
+      <ul id="library" class="library"></ul>
+
+      <div id="empty" class="card intro">
+        <h2>Come funziona</h2>
+        <p>Il browser non può usare direttamente il LiDAR dell'iPhone, quindi la scansione si fa con un'app gratuita
+          e qui la visualizzi, la misuri e la esporti.</p>
+        <ol>
+          <li><b>Scansiona</b> l'oggetto o la stanza con un'app LiDAR gratuita dall'App Store, ad esempio
+            <i>Scaniverse</i>, <i>3d Scanner App</i> o <i>Polycam</i> (modalità LiDAR / Stanza).</li>
+          <li><b>Esporta</b> il modello in <b>GLB</b>, <b>OBJ</b>, <b>USDZ</b>, <b>STL</b> o <b>PLY</b> e salvalo in <i>File</i>.</li>
+          <li>Tocca <b>＋ Apri file</b> qui sopra e scegli il file.</li>
+        </ol>
+        <p>Nel visualizzatore trovi le <b>dimensioni</b>, la <b>misura tra due punti</b>, la vista in <b>AR</b>
+          e l'esportazione in <b>STL</b> per la stampa 3D. I modelli restano salvati solo su questo dispositivo.</p>
+        <p class="muted">Consiglio: in Safari tocca <b>Condividi → Aggiungi alla schermata Home</b> per usarla come un'app.</p>
+      </div>
+    </main>
+  </section>
+
+  <!-- ===== Visualizzatore ===== -->
+  <section id="viewer" class="screen hidden">
+    <div id="canvas-host"></div>
+    <div id="labels"></div>
+
+    <header class="bar overlay">
+      <button id="back" class="btn icon" aria-label="Indietro">‹</button>
+      <h1 id="model-name" class="title"></h1>
+      <button id="menu-btn" class="btn icon" aria-label="Altre azioni">⋯</button>
+    </header>
+
+    <div id="dims" class="card dims"></div>
+
+    <div id="measure-panel" class="card measure hidden">
+      <div id="measure-hint"></div>
+      <ul id="measure-list"></ul>
+    </div>
+
+    <nav class="toolbar">
+      <button id="measure-btn" class="btn">📏 Misura</button>
+      <button id="box-btn" class="btn">Ingombro</button>
+      <button id="ar-btn" class="btn">👁 AR</button>
+      <button id="export-btn" class="btn primary">Esporta</button>
+    </nav>
+
+    <div id="loading" class="loading hidden"><div class="spinner"></div><span>Caricamento…</span></div>
+  </section>
+
+  <!-- ===== Fogli ===== -->
+  <div id="sheet-backdrop" class="backdrop hidden"></div>
+
+  <div id="export-sheet" class="sheet hidden">
+    <h3>Esporta</h3>
+    <button class="btn wide" data-export="stl">🖨️ STL per stampa 3D <small>mm, Z in alto</small></button>
+    <button class="btn wide" data-export="glb">🧊 Modello 3D (GLB)</button>
+    <button class="btn wide" data-export="usdz">🍎 USDZ (iPhone / Mac)</button>
+    <button class="btn wide ghost" data-close>Annulla</button>
+  </div>
+
+  <div id="menu-sheet" class="sheet hidden">
+    <h3>Impostazioni modello</h3>
+    <label class="row">Unità del file
+      <select id="unit-select">
+        <option value="1">Metri (GLB, USDZ, OBJ, PLY)</option>
+        <option value="0.01">Centimetri</option>
+        <option value="0.001">Millimetri (STL)</option>
+        <option value="0.0254">Pollici</option>
+      </select>
+    </label>
+    <button class="btn wide" id="upright-btn">↻ Raddrizza (ruota di 90°)</button>
+    <button class="btn wide" id="calibrate-btn">📐 Calibra con l'ultima misura</button>
+    <button class="btn wide" id="reset-scale-btn">Azzera calibrazione</button>
+    <button class="btn wide" id="rename-btn">✎ Rinomina</button>
+    <button class="btn wide danger" id="delete-btn">🗑 Elimina modello</button>
+    <button class="btn wide ghost" data-close>Chiudi</button>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <a id="ar-link" rel="ar" hidden><img alt=""></a>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
