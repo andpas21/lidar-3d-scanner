@@ -119,6 +119,7 @@ private struct RoomCaptureContainer: UIViewRepresentable {
         }
     }
 
+    @objc(RoomCaptureCoordinator)
     final class Coordinator: NSObject, RoomCaptureViewDelegate {
         var onResult: (CapturedRoom?, Error?) -> Void
         var stopped = false
